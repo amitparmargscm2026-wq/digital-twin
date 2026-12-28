@@ -1,0 +1,307 @@
+{
+ "cases": {
+  "train": 6000,
+  "tune": 600,
+  "new": 600,
+  "pair": 600,
+  "long": 900
+ },
+ "always": [
+  "FAST",
+  "HUB",
+  "RENEG"
+ ],
+ "tests": {
+  "new": {
+   "ai": {
+    "captured": 0.912423849105835,
+    "average_gain": 3083623.5,
+    "missed": 295971.84375,
+    "worse_than_nothing": 0.08333333333333333
+   },
+   "engine": {
+    "captured": 0.7930305600166321,
+    "average_gain": 2680122.5,
+    "missed": 699472.75,
+    "worse_than_nothing": 0.06166666666666667
+   },
+   "forest_alone": {
+    "captured": 0.8972568511962891,
+    "average_gain": 3032365.25,
+    "missed": 347230.09375,
+    "worse_than_nothing": 0.09666666666666666
+   },
+   "vote_alone": {
+    "captured": 0.9005953073501587,
+    "average_gain": 3043647.75,
+    "missed": 335947.40625,
+    "worse_than_nothing": 0.075
+   },
+   "always": {
+    "captured": 0.7362506985664368,
+    "average_gain": 2488229.5,
+    "missed": 891365.875,
+    "worse_than_nothing": 0.7183333333333334
+   },
+   "possible": 3379595.5,
+   "lead": 403500.84375,
+   "lead_range": [
+    154847.910546875,
+    707725.3531249999
+   ],
+   "needs_action": 0.335
+  },
+  "pair": {
+   "ai": {
+    "captured": 0.8775636553764343,
+    "average_gain": 5116443.5,
+    "missed": 713837.8125,
+    "worse_than_nothing": 0.14
+   },
+   "engine": {
+    "captured": 0.7528591156005859,
+    "average_gain": 4389381.0,
+    "missed": 1440900.875,
+    "worse_than_nothing": 0.09
+   },
+   "forest_alone": {
+    "captured": 0.8567956686019897,
+    "average_gain": 4995360.5,
+    "missed": 834921.4375,
+    "worse_than_nothing": 0.165
+   },
+   "vote_alone": {
+    "captured": 0.8373764157295227,
+    "average_gain": 4882141.0,
+    "missed": 948141.125,
+    "worse_than_nothing": 0.12166666666666667
+   },
+   "always": {
+    "captured": 0.7796065211296082,
+    "average_gain": 4545326.0,
+    "missed": 1284955.75,
+    "worse_than_nothing": 0.5233333333333333
+   },
+   "possible": 5830282.0,
+   "lead": 727063.0625,
+   "lead_range": [
+    399402.59765625,
+    1125506.625
+   ],
+   "needs_action": 0.5683333333333334
+  },
+  "long": {
+   "ai": {
+    "captured": 0.9254301190376282,
+    "average_gain": 9463651.0,
+    "missed": 762568.125,
+    "worse_than_nothing": 0.013333333333333334
+   },
+   "engine": {
+    "captured": 0.7287721633911133,
+    "average_gain": 7452584.0,
+    "missed": 2773635.25,
+    "worse_than_nothing": 0.022222222222222223
+   },
+   "forest_alone": {
+    "captured": 0.8727198243141174,
+    "average_gain": 8924624.0,
+    "missed": 1301595.5,
+    "worse_than_nothing": 0.015555555555555555
+   },
+   "vote_alone": {
+    "captured": 0.9354947209358215,
+    "average_gain": 9566574.0,
+    "missed": 659645.375,
+    "worse_than_nothing": 0.012222222222222223
+   },
+   "always": {
+    "captured": 0.6976943016052246,
+    "average_gain": 7134774.5,
+    "missed": 3091445.0,
+    "worse_than_nothing": 0.5566666666666666
+   },
+   "possible": 10226219.0,
+   "lead": 2011067.0,
+   "lead_range": [
+    1415773.653125,
+    2727102.9437499996
+   ],
+   "needs_action": 0.5211111111111111
+  },
+  "unseen_type": {
+   "ai": {
+    "captured": 0.8936586976051331,
+    "average_gain": 3020205.0,
+    "missed": 359390.34375,
+    "worse_than_nothing": 0.08833333333333333
+   },
+   "by_type": {
+    "shutdown": {
+     "cases": 77,
+     "ai": {
+      "captured": 0.9033030867576599,
+      "average_gain": 8443650.0,
+      "missed": 903876.75,
+      "worse_than_nothing": 0.19480519480519481
+     },
+     "engine": {
+      "captured": 0.8769344687461853,
+      "average_gain": 8197168.0,
+      "missed": 1150358.5,
+      "worse_than_nothing": 0.07792207792207792
+     }
+    },
+    "shortage": {
+     "cases": 66,
+     "ai": {
+      "captured": 0.8467609286308289,
+      "average_gain": 2508014.25,
+      "missed": 453877.46875,
+      "worse_than_nothing": 0.07575757575757576
+     },
+     "engine": {
+      "captured": 0.7826679944992065,
+      "average_gain": 2318178.0,
+      "missed": 643714.125,
+      "worse_than_nothing": 0.12121212121212122
+     }
+    },
+    "capacity": {
+     "cases": 81,
+     "ai": {
+      "captured": 0.8107597231864929,
+      "average_gain": 198534.96875,
+      "missed": 46340.24609375,
+      "worse_than_nothing": 0.012345679012345678
+     },
+     "engine": {
+      "captured": 0.8596598505973816,
+      "average_gain": 210509.375,
+      "missed": 34365.828125,
+      "worse_than_nothing": 0.024691358024691357
+     }
+    },
+    "logistics": {
+     "cases": 76,
+     "ai": {
+      "captured": 0.8931261897087097,
+      "average_gain": 3883411.0,
+      "missed": 464699.0625,
+      "worse_than_nothing": 0.17105263157894737
+     },
+     "engine": {
+      "captured": 0.7187204957008362,
+      "average_gain": 3125075.75,
+      "missed": 1223034.25,
+      "worse_than_nothing": 0.10526315789473684
+     }
+    },
+    "surge": {
+     "cases": 62,
+     "ai": {
+      "captured": 0.0,
+      "average_gain": 0.0,
+      "missed": 62383.484375,
+      "worse_than_nothing": 0.0
+     },
+     "engine": {
+      "captured": 0.0,
+      "average_gain": 0.0,
+      "missed": 62383.484375,
+      "worse_than_nothing": 0.0
+     }
+    },
+    "quality": {
+     "cases": 86,
+     "ai": {
+      "captured": 0.9263070225715637,
+      "average_gain": 6583806.5,
+      "missed": 523779.6875,
+      "worse_than_nothing": 0.16279069767441862
+     },
+     "engine": {
+      "captured": 0.7354665398597717,
+      "average_gain": 5227391.5,
+      "missed": 1880194.75,
+      "worse_than_nothing": 0.09302325581395349
+     }
+    },
+    "imbalance": {
+     "cases": 73,
+     "ai": {
+      "captured": -0.11469274759292603,
+      "average_gain": -8342.794921875,
+      "missed": 81083.1796875,
+      "worse_than_nothing": 0.0410958904109589
+     },
+     "engine": {
+      "captured": 0.012191226705908775,
+      "average_gain": 886.7944946289062,
+      "missed": 71853.5859375,
+      "worse_than_nothing": 0.0
+     }
+    },
+    "cost": {
+     "cases": 79,
+     "ai": {
+      "captured": 0.8435928225517273,
+      "average_gain": 1514103.125,
+      "missed": 280723.875,
+      "worse_than_nothing": 0.02531645569620253
+     },
+     "engine": {
+      "captured": 0.8443006277084351,
+      "average_gain": 1515373.5,
+      "missed": 279453.46875,
+      "worse_than_nothing": 0.06329113924050633
+     }
+    }
+   }
+  }
+ },
+ "learning": [
+  {
+   "added": 0,
+   "captured": 0.872453510761261,
+   "average_gain": 8888440.0,
+   "missed": 1299427.25,
+   "worse_than_nothing": 0.013333333333333334
+  },
+  {
+   "added": 25,
+   "captured": 0.8713477849960327,
+   "average_gain": 8877175.0,
+   "missed": 1310691.375,
+   "worse_than_nothing": 0.018333333333333333
+  },
+  {
+   "added": 50,
+   "captured": 0.8719315528869629,
+   "average_gain": 8883123.0,
+   "missed": 1304744.375,
+   "worse_than_nothing": 0.018333333333333333
+  },
+  {
+   "added": 100,
+   "captured": 0.9038792252540588,
+   "average_gain": 9208602.0,
+   "missed": 979265.25,
+   "worse_than_nothing": 0.016666666666666666
+  },
+  {
+   "added": 200,
+   "captured": 0.9061614274978638,
+   "average_gain": 9231852.0,
+   "missed": 956015.125,
+   "worse_than_nothing": 0.015
+  },
+  {
+   "added": 300,
+   "captured": 0.9104378819465637,
+   "average_gain": 9275420.0,
+   "missed": 912447.5625,
+   "worse_than_nothing": 0.028333333333333332
+  }
+ ]
+}

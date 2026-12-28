@@ -2,6 +2,8 @@
 
 A small working app for the ABC Components project. It shows a normal supply network, breaks it, compares recovery options, recommends one, and records who approved it.
 
+**New in version 5:** a planning assistant you can talk to, and a trained AI model that suggests what to do.
+
 **All data is illustrative.** It is built from public figures where we found them, and every input has a written reason. The app does not use ABC, Infosys, the public Moetz dataset, or the team's earlier Excel files.
 
 ## Run it for the first time (about 15 minutes)
@@ -23,9 +25,9 @@ A small working app for the ABC Components project. It shows a normal supply net
    ```
 
 If the browser does not open, go to http://localhost:8501. To stop the app, click in the terminal and press **Ctrl + C**.
-Next time, do only steps 4, 5 and 7.
+Next time, do only steps 4, 5 and 7. The first question to the assistant takes a few seconds more, because the model learns from its cases when the app starts.
 
-**Already running an older version?** Unzip this one into a new place, then do steps 4, 5 and 7.
+**Already running an older version?** Unzip this one into a new place, then do steps 4 to 7. Do not skip step 6, because this version needs one more tool.
 
 ### If something goes wrong
 
@@ -36,12 +38,35 @@ Next time, do only steps 4, 5 and 7.
 | `File does not exist: app.py` | You opened the wrong folder. Repeat step 4. |
 | The input file could not be used | Run `python make_data.py` to restore the original Excel file. |
 
-## Five-minute demo
+## Three-minute demo of the assistant
+
+1. **Ask the assistant.** Type the name Kavya, choose Supply planner and press **Start**.
+2. Press **Any issues today?** Say: "It lists problems from inside and outside the company, and puts the biggest one first."
+3. Press **Let's go deeper into 1**. Say: "The supplier hopes for 4 weeks. The model learned that such guesses are often wrong, so it looks at 3 to 6 weeks."
+4. Press **What are the alternatives?** Show the primary, the secondary, the benefit and the main risk.
+5. Press **Why did you choose it?** Then type: `what if 1 and 2 happen together`. Say: "The model never saw two problems at once in training."
+6. Type `send the primary for approval`, then open **6 Approval and log**. Say: "The AI suggests. People decide."
+7. Open **10 AI model** and show the test on disruptions it never saw.
+
+## How to explain the AI in simple words
+
+> We did not give the model the answers for each disruption. We let the twin create 6,000 different disruptions, and the model learned which recovery plans worked in which situations. When something new happens, it is not told how long it will last. It looks at similar past cases, tries the plans for a short, a likely and a long disruption, and suggests the best one. The calculator still works out the money, and a person still approves.
+
+| Question | Answer |
+|---|---|
+| Which model is it? | A random forest: many decision trees that find the most similar past cases. |
+| Does it only repeat what you fed in? | No. We tested it on disruptions it never saw, on two at once, and on types removed from its training. The scores are on page **10 AI model**. |
+| What does the score mean? | The share of the possible gain that it reaches. 100% needs perfect knowledge of the future. |
+| What is its biggest limit? | It learned from our own simulator, so it still reflects our assumptions. Real disruption records would improve it. |
+| Is the chat like ChatGPT? | No. It understands a fixed set of questions with written rules. The trained AI is in the choice of the plan. |
+| Are the issues real news? | No. They are examples in `data/todays_issues.csv`. |
+
+## Five-minute demo of the charts
 
 Keep the panel on the left at its starting values: battery cell supplier shut down, weeks 3 to 6.
 
 1. **Dashboard.** Switch on **Play the weeks** and let the story run once. Say: "This is a simulation, not a live feed."
-2. **Assistant.** Pick the first example alert and press **Use this scenario**. Say: "It follows written rules, it is not an AI model, and it cannot approve anything."
+2. **Read an alert.** Pick the first example alert and press **Use this scenario**. Say: "It follows written rules, this page is not an AI model, and it cannot approve anything."
 3. **Network.** Show **Normal**, then **Disrupted, no response**, and press **Play**. Say: "The supplier stops in week 3. Parts are three weeks at sea, so deliveries run dry in week 6. Stock covers one more week. Customers feel it in week 7."
 4. **Impact.** Show the cost of doing nothing. Say: "Revenue at risk and confirmed loss are separate. The hospital packs are a hard commitment, so the app escalates."
 5. **Options.** Say: "It tested 128 combinations on the same disruption, and checked that each action arrives in time." Show who could be asked to wait.
@@ -61,7 +86,7 @@ If asked "where did this number come from?", open **Data**. It gives the reason 
 - **Method:** a hybrid. The app simulates the network week by week, and a linear programme finds the best plan. A linear programme is a standard method that searches every plan allowed by stock, capacity and lead time.
 - **Priority when packs are short:** hard commitments first, then contract penalties and strategic value, then margin. The app never relaxes a hard commitment quietly.
 - **Delivery to customers:** by truck at 300 km a day, the nearest plant is 2 to 6 days away and the farthest trip takes 7 days. So a pack counts as delivered in the week it is built. This is a simplification.
-- **Same inputs, same answer.** There is no AI and no randomness in the numbers.
+- **Same inputs, same answer.** There is no AI and no randomness in the rupees and packs. The AI only suggests which plan to choose.
 
 ## What the app covers, and where it is
 
@@ -78,7 +103,9 @@ If asked "where did this number come from?", open **Data**. It gives the reason 
 | No action, reacting and preparing in advance, side by side | Prepare |
 | Action owners, due dates and status, including overdue | Approval and log |
 | Fixed and changeable inputs | Data |
-| Assistant that reads an alert, explains and drafts a summary | Assistant |
+| Assistant that lists issues, goes deeper and compares alternatives | Ask the assistant |
+| AI for mitigation, tested on unseen disruptions | Ask the assistant, AI model |
+| Reads an alert, explains and drafts a summary | Read an alert |
 | Options must land inside the horizon | Options |
 | Beats pro rata and first come, first served | Recommendation |
 | Low, base and high tests | Recommendation |
@@ -90,11 +117,13 @@ If asked "where did this number come from?", open **Data**. It gives the reason 
 ## Not done yet
 
 - **Dataset.** This version is fully synthetic.
-- **AI.** The assistant follows written rules and fixed templates. It is not an AI model, so do not present it as one. It understands simple alerts in English.
+- **Live outside news.** The issues on the first page are examples.
+- **Free conversation.** The assistant knows a fixed set of questions. Understanding any question needs a paid language model.
+- **Real training data.** The model learned only from simulated disruptions.
 - **Hosted log.** On the hosted version all visitors share one decision log, and it is erased when the app restarts.
 - **Live feed.** The dashboard plays a simulation. Results update when an input or the Excel file changes. No ERP or other system is connected.
 - **Login.** Names on approvals are typed by hand.
-- **Known length.** The engine assumes everyone knows how long the disruption will last.
+- **Known length.** The chart pages assume everyone knows how long the disruption will last. The assistant does not.
 - **Sources.** Some inputs have no public figure behind them, for example the control board cost and the strategic value. The Data page marks these "Team assumption". Never call them sourced.
 
 ## Files
@@ -103,10 +132,15 @@ If asked "where did this number come from?", open **Data**. It gives the reason 
 |---|---|
 | `app.py` | The screens |
 | `dashboard.py` | The dashboard's maps, alerts and charts |
-| `assistant.py` | The rule-based assistant |
+| `planner.py` | The assistant you talk to |
+| `ai.py` | The trained model |
+| `train_ai.py` | Builds the training cases and tests the model. You do not need to run it |
+| `assistant.py` | Reads a written alert with rules |
 | `engine.py` | The calculations |
 | `governance.py` | Approvals and the log |
 | `data/network_data.xlsx` | All the numbers. Change them here |
+| `data/todays_issues.csv` | Today's example issues. Change them here |
+| `data/ai_cases.npz`, `data/ai_report.json` | The training cases and the test results |
 | `data/coastline.json` | Map outline from Natural Earth (public domain) |
 | `make_data.py` | Restores the original Excel file |
 | `tests/` | Automatic checks. Run them with `python -m pytest` |

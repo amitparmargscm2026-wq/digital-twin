@@ -1,0 +1,6 @@
+id,side,source,headline,detail,kind,target,start,size_percent,weeks_late,estimate_weeks
+1,External,Email from CellCo,Battery cell supplier has stopped production,"A fire closed the CellCo plant in Busan this week. CellCo hopes to restart in about 4 weeks.",shutdown,CELL,3,100,,4
+2,External,Port notice (Port Klang),Control board shipments are late,"Congestion at Port Klang. Shipments of control boards will arrive about 2 weeks late. The port gives no end date.",logistics,BMS,3,,2,
+3,Internal,Maintenance system (Pune),A line is down at the Pune plant,"A machine failed last week. Pune has lost about half of its capacity. The spare part is on order.",capacity,PUNE,2,50,,2
+4,Internal,Sales orders,The EV OEM wants more packs,"The EV OEM has asked for about 40% more packs a week from this week.",surge,EV,3,40,,5
+5,Internal,Quality inspection,Aluminium housings are on hold,"A batch failed inspection. About 60% of the housing stock cannot be used until it is checked again.",quality,HOUSING,3,60,,2

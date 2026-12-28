@@ -1,7 +1,7 @@
 """Calculation engine of the supply network digital twin.
 
-Everything here is fixed arithmetic. There is no AI and no randomness, so the same
-inputs always give the same answer. The engine:
+Everything here is fixed arithmetic. There is no AI and no randomness in this file (the
+trained model is in ai.py), so the same inputs always give the same answer. The engine:
 
   1. plans the normal weeks (baseline)
   2. applies one disruption from its start week onwards, keeping earlier weeks frozen
@@ -53,12 +53,21 @@ class Disruption:
     severity: float = 1.0      # 0 to 1: share lost, held or added
     target: str = "CELL"       # material, plant or customer, depending on the kind
     delay_weeks: int = 3       # used by "logistics" only
+    also: "Disruption | None" = None    # a second problem at the same time. It must not start before this one
 
     @property
     def weeks(self):
         if self.kind == "none":
             return range(0)
         return range(self.start, min(self.start + self.duration, WEEKS + 1))
+
+    def hits(self, kinds, target, t):
+        """The problems of these kinds that touch this part, plant or customer in week t."""
+        return [x for x in (self, self.also) if x and x.kind in kinds and x.target == target and t in x.weeks]
+
+    def cut(self, kinds, target, t):
+        """Share lost in week t. Two cuts of 50% leave 25%."""
+        return 1 - math.prod(1 - x.severity for x in self.hits(kinds, target, t))
 
 
 class Column(dict):
@@ -269,7 +278,7 @@ def demand_table(d, dis):
     out = {}
     for c in d.customers.index:
         for t in range(1, WEEKS + 1):
-            up = dis.severity if dis.kind == "surge" and dis.target == c and t in dis.weeks else 0
+            up = sum(x.severity for x in dis.hits(("surge",), c, t))
             out[c, t] = float(d.customers.demand_per_week[c] * (1 + up))
     return out
 
@@ -277,9 +286,7 @@ def demand_table(d, dis):
 def arrival_week(d, dis, m, ship_week):
     """Normal route only. A transport delay catches anything due to land in its window."""
     due = ship_week + int(d.materials.transit_weeks[m])
-    if dis.kind == "logistics" and dis.target == m and due in dis.weeks:
-        due += dis.delay_weeks
-    return due
+    return due + max((x.delay_weeks for x in dis.hits(("logistics",), m, due)), default=0)
 
 
 def pipeline(d, m, p, ship_week):
@@ -360,7 +367,7 @@ def solve_plan(d, dis=Disruption(), combo=(), decision_week=None, frozen=None, c
     # --- rules: suppliers and lanes
     for t in T:
         for m in mats:
-            cut = dis.severity if dis.kind in ("shutdown", "shortage") and dis.target == m and t in dis.weeks else 0
+            cut = dis.cut(("shutdown", "shortage"), m, t)
             cap = d.materials.supplier_capacity_per_week[m] * (1 - cut)
             M.add("ub", ("Supplier capacity", m, t),
                   [((k, m, p, t), 1) for k in ("ship", "FAST") for p in plants], cap)
@@ -373,7 +380,7 @@ def solve_plan(d, dis=Disruption(), combo=(), decision_week=None, frozen=None, c
         M.add("ub", ("Substitute cell capacity", "CELL", t), [(("SUB", p, t), 1) for p in plants],
               d.limits["SUB", "CELL"])
         for p in plants:
-            cut = dis.severity if dis.kind == "capacity" and dis.target == p and t in dis.weeks else 0
+            cut = dis.cut(("capacity",), p, t)
             M.add("ub", ("Plant capacity", p, t),
                   [(("make", "std", p, t), 1), (("make", "sub", p, t), 1), (("overtime", p, t), -1)],
                   d.plants.capacity_per_week[p] * (1 - cut))
@@ -392,8 +399,6 @@ def solve_plan(d, dis=Disruption(), combo=(), decision_week=None, frozen=None, c
 
     # --- rules: parts stock at each plant (last week + arrivals - used = this week)
     for m in mats:
-        held = dis.severity if dis.kind == "quality" and dis.target == m else 0
-        release = dis.start + dis.duration
         for p in plants:
             open_stock = float(d.inventory.opening_stock[m] * d.plants.opening_stock_share[p])
             for t in T:
@@ -417,12 +422,13 @@ def solve_plan(d, dis=Disruption(), combo=(), decision_week=None, frozen=None, c
                 M.add("eq", ("parts", m, p, t), terms, rhs)
                 M.add("ub", ("Safety stock", m, p, t), [(("stock", m, p, t), -1), (("short", m, p, t), -1)],
                       -open_stock)
-                if held and t in dis.weeks and t < release:
+                for hold in dis.hits(("quality",), m, t):
                     # stock on hold is still on the books but cannot be used until release
-                    a_all, const = [(("stock", m, p, dis.start - 1), held)], 0.0
-                    if dis.start == 1:
+                    held = hold.severity
+                    a_all, const = [(("stock", m, p, hold.start - 1), held)], 0.0
+                    if hold.start == 1:
                         const += held * open_stock
-                    for s in range(dis.start, t + 1):
+                    for s in range(hold.start, t + 1):
                         at, ac = _arrivals(d, dis, m, p, s)
                         a_all += [(k, held * q) for k, q in at]
                         const += held * ac
@@ -469,7 +475,7 @@ def solve_plan(d, dis=Disruption(), combo=(), decision_week=None, frozen=None, c
 
 def cost_rise(d, dis, m, t):
     """Extra rupees per part bought from the main supplier during a sudden cost rise."""
-    return dis.severity * d.materials.unit_cost[m] if dis.kind == "cost" and dis.target == m and t in dis.weeks else 0.0
+    return sum(x.severity for x in dis.hits(("cost",), m, t)) * d.materials.unit_cost[m]
 
 
 def delivery_days(d):
@@ -504,9 +510,9 @@ def _arrivals(d, dis, m, p, t):
     """Normal-route parts landing at plant p in week t: (decision terms, fixed pipeline)."""
     terms, const = [], 0.0
     shares = {p: 1.0}
-    if dis.kind == "imbalance" and t in dis.weeks:    # part of the target plant's parts land at the other plants
-        others = [q for q in d.plants.index if q != dis.target]
-        shares = {p: 1 - dis.severity} if p == dis.target else {p: 1.0, dis.target: dis.severity / len(others)}
+    for x in (y for q in d.plants.index for y in dis.hits(("imbalance",), q, t)):    # part of the target plant's parts land at the other plants
+        others = [q for q in d.plants.index if q != x.target]
+        shares = {p: 1 - x.severity} if p == x.target else {p: 1.0, x.target: x.severity / len(others)}
     for s in range(1 - int(d.materials.transit_weeks[m]), WEEKS + 1):
         if arrival_week(d, dis, m, s) == t:
             for q, share in shares.items():
@@ -827,8 +833,7 @@ def supply_vs_need(plan):
                     capacity_in += sum(pipeline(d, m, p, s) for p in d.plants.index)
                 else:
                     dis = plan.disruption
-                    cut = dis.severity if (dis.kind in ("shutdown", "shortage") and dis.target == m
-                                           and s in dis.weeks) else 0
+                    cut = dis.cut(("shutdown", "shortage"), m, s)
                     capacity_in += min(d.materials.supplier_capacity_per_week[m] * (1 - cut),
                                        d.materials.lane_capacity_per_week[m])
         per = d.materials.qty_per_pack[m]
@@ -916,8 +921,7 @@ def kpi_values(plan, orders, base, base_orders, no_action, best_net, rules=None)
 
     for p in d.plants.index:
         made = float(w[f"make_{p}"].sum())
-        cap = sum(d.plants.capacity_per_week[p] * (1 - (dis.severity if dis.kind == "capacity" and dis.target == p
-                                                        and t in dis.weeks else 0)) for t in T)
+        cap = sum(d.plants.capacity_per_week[p] * (1 - dis.cut(("capacity",), p, t)) for t in T)
         add(9, "Capacity utilisation", d.plants.name[p], made / cap, "%", "Packs built ÷ packs the plant could build in normal hours",
             f"{n(made)} ÷ {n(cap)}")
 
@@ -1004,17 +1008,16 @@ def part_shares(plan, t):
 
 
 def on_hold(plan, m, t, plant=None):
-    d, dis = plan.data, plan.disruption
-    if dis.kind != "quality" or dis.target != m or t not in dis.weeks:
-        return 0.0
-    total = 0.0
-    for p in [plant] if plant else d.plants.index:
-        total += (plan.get("stock", m, p, dis.start - 1) if dis.start > 1
-                  else d.inventory.opening_stock[m] * d.plants.opening_stock_share[p])
-        for s in range(dis.start, t + 1):
-            terms, const = _arrivals(d, dis, m, p, s)
-            total += const + sum(plan.x.get(key, 0) * q for key, q in terms)
-    return total * dis.severity
+    d, dis, total = plan.data, plan.disruption, 0.0
+    for hold in dis.hits(("quality",), m, t):
+        for p in [plant] if plant else d.plants.index:
+            got = (plan.get("stock", m, p, hold.start - 1) if hold.start > 1
+                   else d.inventory.opening_stock[m] * d.plants.opening_stock_share[p])
+            for s in range(hold.start, t + 1):
+                terms, const = _arrivals(d, dis, m, p, s)
+                got += const + sum(plan.x.get(key, 0) * q for key, q in terms)
+            total += got * hold.severity
+    return total
 
 
 # ---------------------------------------------------------------- independent checks
@@ -1054,7 +1057,7 @@ def reconcile(plan):
     for t in T:
         for p in d.plants.index:
             dis = plan.disruption
-            cut = dis.severity if dis.kind == "capacity" and dis.target == p and t in dis.weeks else 0
+            cut = dis.cut(("capacity",), p, t)
             made_t = plan.get("make", "std", p, t) + plan.get("make", "sub", p, t)
             over = max(over, made_t - d.plants.capacity_per_week[p] * (1 - cut) - plan.get("overtime", p, t))
     check("Packs built above plant capacity", 0.0, max(over, 0.0) if over > TOL else 0.0)

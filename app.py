@@ -1,24 +1,26 @@
 """Supply network digital twin: the screens. Run with:  python -m streamlit run app.py"""
 import json
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import ai
 import assistant as A
 import dashboard as D
 import engine as E
 import governance as G
+import planner as P
 
 st.set_page_config(page_title="ABC Components digital twin", layout="wide")
 
 GREY, ORANGE, BLUE = "#8a8a8a", "#f47230", "#257de0"      # normal, disrupted, with plan
 STATUS = {"ok": ("#0aac23", "✓"), "watch": ("#fbb315", "!"), "bad": ("#dc3c3d", "✕")}
 INK, SOFT, GRID = "#191919", "#666666", "#e6e6e6"
-STEPS = ["Dashboard", "Assistant", "1 Network", "2 Impact", "3 Options", "4 Recommendation", "5 Prepare", "6 Approval and log",
-         "7 KPIs", "8 Proof", "9 Data"]
+STEPS = ["Ask the assistant", "Dashboard", "Read an alert", "1 Network", "2 Impact", "3 Options", "4 Recommendation", "5 Prepare",
+         "6 Approval and log", "7 KPIs", "8 Proof", "9 Data", "10 AI model"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -216,6 +218,152 @@ def use_scenario(s):
     STATE.loaded = True
 
 
+# ---------------------------------------------------------------- the planning assistant
+@st.cache_resource(show_spinner="The model is learning from its cases. This takes a few seconds…")
+def desk(stamp, trained):
+    """The twin and the trained model, shared by everyone who has the app open."""
+    return P.Desk(E.load_data(), *ai.load_advisor())
+
+
+def open_charts(issue, length):
+    """Copy an issue into the panel on the left and go to the charts."""
+    x = issue.dis
+    use_scenario(dict(kind=x.kind, start=x.start, target=x.target, duration=min(length, 6), severity=x.severity, delay=x.delay_weeks))
+    STATE.loaded, STATE.step = False, "Dashboard"
+
+
+def benefit_chart(study, d):
+    """How much better than no action each alternative is, for a short, a likely and a long disruption."""
+    fig, team = go.Figure(), desk(stamp, ai.CASES_FILE.stat().st_mtime)
+    lengths = list(dict.fromkeys(study.lengths))
+    for title, p, colour in zip(P.NAMES, study.picks, (BLUE, "#0e3d7e", "#9ec5f4")):
+        if p["combo"]:
+            y = [team.gain(study, p["combo"], n) for n in lengths]
+            fig.add_bar(name=title, x=[f"Lasts {P.weeks(n)}" for n in lengths], y=[v / 1e7 for v in y], marker_color=colour,
+                        text=[P.money(v) for v in y], textposition="outside", cliponaxis=False,
+                        hovertemplate=title + ": %{text}<extra></extra>")
+    style(fig, 290)
+    fig.update_layout(hovermode="closest", bargap=0.35, bargroupgap=0.08)
+    fig.update_yaxes(title="Benefit over no action, ₹ crore")
+    return fig
+
+
+def page_talk():
+    team = desk(stamp, ai.CASES_FILE.stat().st_mtime)
+    if "talk" not in STATE:
+        st.subheader("Who is planning today?")
+        with st.form("login"):
+            a, b = st.columns(2)
+            name = a.text_input("Your name")
+            role = b.selectbox("Your role", list(P.ROLES))
+            if st.form_submit_button("Start", type="primary"):
+                if name.strip():
+                    STATE.talk = P.Talk(team, name, role, log=G.LOG_FILE)
+                    STATE.chat = [("assistant", STATE.talk.hello())]
+                    st.rerun()
+                st.error("Please enter your name.")
+        st.caption("There is no password in this version. Your role decides which issues come first.")
+        return
+    talk = STATE.talk
+    a, b = st.columns([4, 1], vertical_alignment="center")
+    a.caption(f"{talk.name}, {talk.role}. Simulated week {P.TODAY}. The issues are examples, not live news, and all data is illustrative.")
+    if b.button("Change user"):
+        del STATE["talk"], STATE["chat"]
+        st.rerun()
+    for i, (who, m) in enumerate(STATE.chat):
+        with st.chat_message(who):
+            if who == "user":
+                st.text(m)
+                continue
+            st.markdown(m.text)
+            if m.table is not None:
+                st.table(m.table.set_index(m.table.columns[0]))
+            if m.chart is not None:
+                show(benefit_chart(m.chart, team.d), f"chat_{i}")
+    last = STATE.chat[-1][1]
+    said = None
+    with st.container(horizontal=True):
+        for j, text in enumerate(last.buttons):
+            if st.button(text, key=f"quick_{len(STATE.chat)}_{j}"):
+                said = text
+        if talk.now and not talk.now.issue.dis.also:
+            st.button("Show this issue on the charts", key=f"charts_{len(STATE.chat)}", on_click=open_charts,
+                      args=(talk.now.issue, talk.now.lengths[1]))
+    said = st.chat_input("Type a question, or tell me about a new problem") or said
+    if said:
+        with st.spinner("Working it out…"):
+            STATE.chat += [("user", said), ("assistant", talk.reply(said))]
+        st.rerun()
+
+
+# ---------------------------------------------------------------- 10 the trained model
+def page_model():
+    r = ai.report()
+    t, n = r["tests"], r["cases"]
+    st.subheader("How the AI model learned, and how good it is")
+    st.markdown(f"""
+1. The twin invented **{n['train']:,} disruptions**, each in a slightly different network, with different stock, prices and lengths.
+2. For each one it worked out how all **128 plans** would have turned out.
+3. The model learned two things from this: **which plans did well** in which situations, and **how long** disruptions really last.
+4. For a new issue, two votes count half each. **Experience:** a random forest finds the most similar past cases and checks which plans did best in them. **Look ahead:** the twin runs each plan for a short, a likely and a long disruption, using the lengths the model learned.""")
+    st.markdown("**Test on disruptions it never saw**")
+    st.write("The score is the share of the possible gain that each method gets. 100% means choosing the perfect plan every time, "
+             "which needs to know the future.")
+    rows = [("New disruptions", "new"), ("Two problems at once", "pair"), ("Much longer, 7 to 10 weeks", "long"), ("A type it was never shown", "unseen_type")]
+    fig = go.Figure()
+    methods = (("AI model", "ai", BLUE), ("Calculator with a sensible guess of the length", "engine", "#8a8a8a"),
+               ("Always the same plan", "always", "#d0d0d0"))
+    for name, key, colour in methods:
+        y = [t[s].get(key, t["new"][key])["captured"] * 100 for _, s in rows]    # the fourth test uses the same cases as the first
+        fig.add_bar(name=name, x=[x for x, _ in rows], y=y, marker_color=colour, text=[f"{v:.0f}%" for v in y], textposition="outside",
+                    cliponaxis=False, hovertemplate=name + ": %{y:.1f}%<extra></extra>")
+    style(fig, 340)
+    fig.update_layout(hovermode="closest", bargap=0.3, bargroupgap=0.08)
+    fig.update_yaxes(title="Share of the possible gain (%)", range=[0, 110])
+    show(fig, "model_tests")
+    low, high = t["new"]["lead_range"]
+    st.markdown(f"""
+- **New disruptions** ({n['new']} cases): the model gets {t['new']['ai']['captured']:.0%} and the calculator {t['new']['engine']['captured']:.0%}. """
+                + ("The gap is too small to call the model better here." if low < 0 else "The model is better, and the gap is larger than chance.") + f"""
+- **Two problems at once** ({n['pair']} cases): no training case had two. The model gets {t['pair']['ai']['captured']:.0%} against {t['pair']['engine']['captured']:.0%}.
+- **Much longer** ({n['long']} cases): the model gets {t['long']['ai']['captured']:.0%} against {t['long']['engine']['captured']:.0%}. The calculator must trust one guess of the length, and here the guess is often far too short.
+- **A type it was never shown:** we removed one type from the training, tested on it, and repeated this for all eight types. The model gets {t['unseen_type']['ai']['captured']:.0%} against {t['new']['engine']['captured']:.0%}.""")
+    with st.expander("What does each vote add?"):
+        st.dataframe(pd.DataFrame({"Test": [x for x, k in rows[:3]], "Both votes": [f"{t[k]['ai']['captured']:.0%}" for _, k in rows[:3]],
+                                   "Experience only": [f"{t[k]['forest_alone']['captured']:.0%}" for _, k in rows[:3]],
+                                   "Look ahead only": [f"{t[k]['vote_alone']['captured']:.0%}" for _, k in rows[:3]]}), hide_index=True, width="stretch")
+        st.write("The two are close. Together they are best when two problems happen at once. For very long disruptions, looking ahead alone does slightly better.")
+    st.markdown("**By type, when the model was never shown that type**")
+    kinds = t["unseen_type"]["by_type"]
+    st.dataframe(pd.DataFrame({"Type": [E.SCENARIOS[k] for k in kinds], "Test cases": [v["cases"] for v in kinds.values()],
+                               "Model": [f"{v['ai']['captured']:.0%}" for v in kinds.values()],
+                               "Calculator with a guess": [f"{v['engine']['captured']:.0%}" for v in kinds.values()],
+                               "Model misses, per case": [money(v["ai"]["missed"]) for v in kinds.values()]}), hide_index=True, width="stretch")
+    st.caption("Low scores on small amounts matter less, so read the score together with the rupees missed. Each type has fewer than 100 cases, so these are rough.")
+    a, b = st.columns(2)
+    a.markdown("""**What it is told**
+- First reports of the problem, which can be wrong by about 12%
+- Stock, demand, plant capacity and prices
+- The source's guess of the length, only in half of the cases
+- Three quick runs of the twin: what if it lasts 2, 4 or 7 weeks""")
+    b.markdown("""**What stays hidden from it**
+- How long the disruption will really last
+- How soon the backup supplier and the substitute cell will be ready
+- How much the backup supplier can really send
+- Which plan is the right one""")
+    more = {x["added"]: x["captured"] for x in r["learning"]}
+    st.info(f"**The main limit.** The model learned from our own simulator, so it still reflects our assumptions. Real records of past disruptions would "
+            f"reduce this. In a test world where disruptions last longer than we assumed, adding {max(more)} cases from that world raised the score of the experience part from "
+            f"{more[0]:.0%} to {more[max(more)]:.0%}. With 50 cases there was {'no clear gain' if more[50] - more[0] < 0.01 else 'already a gain'}, so it needs many records.")
+    st.caption("The model advises no action when it expects a gain below " + money(ai.MIN_GAIN) + ". To repeat these tests: python train_ai.py --measure")
+
+
+st.header("Supply network digital twin")
+step = st.segmented_control("Step", STEPS, default=None if "step" in STATE else STEPS[0], label_visibility="collapsed", key="step") or STEPS[0]
+if step in ("Ask the assistant", "10 AI model"):    # these two do not use the panel on the left
+    (page_talk if step == "Ask the assistant" else page_model)()
+    st.stop()
+
 with st.sidebar:
     st.header("What goes wrong?")
     kind = st.selectbox("Disruption", list(E.SCENARIOS), format_func=E.SCENARIOS.get, key="kind")
@@ -250,12 +398,10 @@ best_plan, nothing = plans[best.combo], plans[()]
 base_orders, best_orders, nothing_orders = E.deliveries(base), E.deliveries(best_plan), E.deliveries(nothing)
 normal_k, equal_k, nothing_k = E.kpis(base), E.kpis(today, equal_orders), E.kpis(nothing)
 
-st.header("Supply network digital twin")
 where = {**d.materials.name, **d.plants.name, **d.customers.name}[target]
 size = f"{delay} weeks late" if kind == "logistics" else f"{severity}%"
 st.markdown(f"**{E.SCENARIOS[kind]}: {where}**, starts in week {dis.weeks[0]}, ends after week {dis.weeks[-1]}, size {size}. "
             f"Decision in week {decision_week}. One period is one week.")
-step = st.segmented_control("Step", STEPS, default=STEPS[0], label_visibility="collapsed", key="step") or STEPS[0]
 
 
 # ---------------------------------------------------------------- dashboard
@@ -633,7 +779,7 @@ def page_recommend():
     st.markdown("**Who gets what, and why**")
     for s in reasons(best_plan, best_orders):
         st.markdown("- " + s)
-    st.caption("These sentences come from fixed templates filled with the engine's numbers. No AI is used.")
+    st.caption("These sentences come from fixed templates filled with the engine's numbers. No AI is used on this page.")
 
     st.markdown("**What to do**")
     cost = E.recovery_cost(best_plan)
@@ -696,16 +842,6 @@ def page_prepare():
 
 
 # ---------------------------------------------------------------- 6 approval
-def planned_actions(combo, orders):
-    """The to-do list that goes with a plan. Due dates count from today, which stands for the decision week."""
-    due = lambda days: str(date.today() + timedelta(days=days))
-    out = [dict(what=f"{d.levers.name[l]}: start in week {decision_week}", owner=d.levers.owner[l], due=due(7)) for l in combo]
-    late = orders.groupby("customer", sort=False)[["late", "lost", "open_end"]].sum().sum(axis=1)
-    out += [dict(what=f"Tell {d.customers.name[c]} which orders will be late or cancelled", owner="Sales", due=due(2))
-            for c, q in late.items() if q > 0.5]
-    return out or [dict(what="Continue the normal plan", owner="Supply Planning", due=due(7))]
-
-
 def page_approval():
     st.subheader("Send a plan for approval")
     st.write("Supply Planning owns the allocation. The app records decisions and never carries them out.")
@@ -737,7 +873,7 @@ def page_approval():
                     cost_case=case, assumptions={k: float(v) for k, v in d.values.items()},
                     results={k: round(float(row[k]), 3) for k in ("net", "service", "recovery_cost", "revenue_at_risk",
                                                                  "revenue_lost", "penalty", "lost", "hard_breach")},
-                    reviewers=list(need), actions=planned_actions(choice, orders)))
+                    reviewers=list(need), actions=P.planned_actions(d, choice, orders, decision_week)))
                 st.rerun()
 
     st.subheader("Decisions")
@@ -996,4 +1132,4 @@ def page_data():
 
 PAGES = [page_dashboard, page_assistant, page_network, page_impact, page_options, page_recommend, page_prepare, page_approval, page_kpis,
          page_proof, page_data]
-PAGES[STEPS.index(step)]()
+PAGES[STEPS.index(step) - 1]()
